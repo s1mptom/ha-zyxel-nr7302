@@ -448,6 +448,29 @@ def _num(value: Any) -> Any:
     return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
+# Plausible ranges; outside them the modem is reporting a placeholder, not a
+# measurement (seen: RSRP 0 / -44 / -140, SINR -327 / -3276, RSRQ 0).
+_VALID = {
+    "rsrp": lambda v: -140 < v < -44,
+    "rsrq": lambda v: -40 < v < 0,
+    "sinr": lambda v: -30 <= v <= 50,
+    "rssi": lambda v: -125 < v < -20,
+}
+
+
+def _sanitize(carrier: dict) -> dict:
+    """Null out placeholder signal values (keep bandwidth/PCI untouched)."""
+    for field, ok in _VALID.items():
+        value = carrier.get(field)
+        if value is not None and not ok(value):
+            carrier[field] = None
+    # A placeholder RSRP means the whole measurement is a placeholder: the
+    # modem pairs RSRP -44 with RSRQ -3 (plausible-looking) and -140 with 0/0.
+    if carrier.get("rsrp") is None:
+        carrier["rsrq"] = carrier["sinr"] = None
+    return carrier
+
+
 def _carriers(data: Any) -> list[dict]:
     """Every carrier currently in use, from ONE cellwan_status payload.
 
@@ -502,7 +525,7 @@ def _carriers(data: Any) -> list[dict]:
     role_rank = {"anchor": 0, "nsa": 0, "scc": 1}
     raw.sort(key=lambda c: (c["band"][:1] != "B", role_rank[c["role"]]))
     seen: dict[str, int] = {}
-    for carrier in raw:
+    for carrier in map(_sanitize, raw):
         n = seen[carrier["band"]] = seen.get(carrier["band"], 0) + 1
         carrier["key"] = carrier["band"] if n == 1 else f"{carrier['band']}_{n}"
     return raw
@@ -780,12 +803,19 @@ class ZyxelBandSensor(CoordinatorEntity, SensorEntity):
         if not self.coordinator.last_update_success:
             return False
         carrier = self._carrier()
-        return carrier is not None and carrier.get(self._field) is not None
+        if carrier is None:
+            # Bandwidth of an absent band is a real 0 MHz (it contributes
+            # nothing to the aggregate) — and a 0 is written to history on
+            # every drop-out, so charts can tell "unchanged" from "gone".
+            return self._field == "bw_mhz"
+        return carrier.get(self._field) is not None
 
     @property
     def native_value(self):
         carrier = self._carrier()
-        return carrier.get(self._field) if carrier else None
+        if carrier is None:
+            return 0 if self._field == "bw_mhz" else None
+        return carrier.get(self._field)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
