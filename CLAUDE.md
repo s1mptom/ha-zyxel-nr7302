@@ -1,6 +1,6 @@
 # ha_zyxel — project index
 
-Fork of [zulufoxtrot/ha-zyxel](https://github.com/zulufoxtrot/ha-zyxel) (origin: `s1mptom/ha-zyxel`).
+Fork of [zulufoxtrot/ha-zyxel](https://github.com/zulufoxtrot/ha-zyxel) (origin: `s1mptom/ha-zyxel-nr7302`, renamed from `ha-zyxel` 2026-12-03; domain stays `ha_zyxel`).
 Custom Home Assistant integration for **Zyxel 5G/LTE CPE** (primary target: **NR7302**).
 Read-only cellular telemetry — no band scan (`qscan`), no writes except the reboot button.
 
@@ -25,8 +25,8 @@ sensor.py  ── builds entities from the dict every refresh
 | File | Role |
 |------|------|
 | `__init__.py` | Entry setup; creates the single `router`; `DataUpdateCoordinator`; `_get_scan_interval()` + options update listener (re-applies interval in place, **no re-login**). |
-| `config_flow.py` | Setup form (host/user/pass) **and** `OptionsFlowHandler` (poll interval, 5–300 s). |
-| `const.py` | `DOMAIN`, defaults, `DEFAULT/MIN/MAX_SCAN_INTERVAL` (10/5/300), `ERROR_BACKOFF_INTERVAL` (60), `SCC_SLOTS`. |
+| `config_flow.py` | Setup form (host/user/pass) **and** `OptionsFlowHandler` (poll interval, 1–300 s). |
+| `const.py` | `DOMAIN`, defaults, `DEFAULT/MIN/MAX_SCAN_INTERVAL` (10/1/300), `ERROR_BACKOFF_INTERVAL` (60), `REQUEST_TIMEOUT` (5, 10), `SCC_SLOTS`, `PRESEED_BANDS`. |
 | `sensor.py` | All sensors. See breakdown below. |
 | `button.py` | Reboot button (the only write action). |
 | `translations/*.json` | UI strings for config + options flows. |
@@ -52,7 +52,10 @@ sensor.py  ── builds entities from the dict every refresh
 2. **Read-only.** No `qscan`, no config writes. (Reboot button is the deliberate exception.)
 3. **Additive entities.** `unique_id`s are stable; new sensors must not collide with or rename existing
    entity_ids. Same HA device for everything (`_build_device_info`).
-4. **Robust to missing data.** Absent keys / variable SCC count / NSA fields in non-NSA mode →
+4. **Every request has a timeout.** `nr7101` calls `requests` without one; `REQUEST_TIMEOUT` goes in via
+   `NR7101(..., params)`. Without it a stalled modem leaks hung sockets and the CPE starts dropping
+   new connections from the router's NAT address (its web UI dies too) — fixed in v0.4.2.
+5. **Robust to missing data.** Absent keys / variable SCC count / NSA fields in non-NSA mode →
    `unavailable`, never a coordinator crash.
 
 ## Spec

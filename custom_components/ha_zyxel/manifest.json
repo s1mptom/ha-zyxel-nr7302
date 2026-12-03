@@ -1,12 +1,12 @@
 {
   "domain": "ha_zyxel",
-  "name": "Zyxel",
+  "name": "Zyxel NR7302",
   "codeowners": ["@zulufoxtrot", "@HennieLP", "@martijnmelchers", "@Igglybuff"],
   "config_flow": true,
   "dependencies": [],
-  "documentation": "https://github.com/s1mptom/ha-zyxel",
+  "documentation": "https://github.com/s1mptom/ha-zyxel-nr7302",
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/s1mptom/ha-zyxel/issues",
+  "issue_tracker": "https://github.com/s1mptom/ha-zyxel-nr7302/issues",
   "requirements": [
     "nr7101@git+https://github.com/zulufoxtrot/nr7101.git@v2.0.2"
   ],

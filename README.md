@@ -1,121 +1,59 @@
-# ha-zyxel
+# ha-zyxel-nr7302
 
-<img src="https://raw.githubusercontent.com/zulufoxtrot/ha-zyxel/refs/heads/main/resources/logo.png" alt="Zyxel Logo" width="128"/>
+<img src="resources/logo.png" alt="Zyxel Logo" width="128"/>
 
-> 📢 🤓 **This project is looking for maintainers** 📢 🤓
-> 
-> If you are interested, get in touch!
+__Home Assistant integration for the Zyxel NR7302 5G CPE__ — cellular telemetry (carrier
+aggregation, per-band signal, NSA, neighbour cells) and SMS sending.
 
-__Home Assistant integration for Zyxel devices__
+Fork of [zulufoxtrot/ha-zyxel](https://github.com/zulufoxtrot/ha-zyxel) (unmaintained since 2025),
+reworked for the NR7302. The integration domain stays `ha_zyxel`, so it replaces the upstream one in
+place: existing entities and history are kept. Other Zyxel 5G/LTE CPEs with the same DAL API
+(`cellwan_status`) will probably work, but only the NR7302 is tested.
 
-<img src="https://raw.githubusercontent.com/zulufoxtrot/ha-zyxel/refs/heads/main/resources/screenshot.png" alt="Zyxel Logo" />
+<img src="resources/screenshot.png" alt="Screenshot" />
 
-[![Open ha-zyxel on Home Assistant Community Store (HACS)](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=zulufoxtrot&repository=ha-zyxel&category=integration)
+## What differs from upstream
 
-## Supported devices
+- **One request per poll.** Only `cellwan_status` is fetched (upstream polls 8 endpoints and creates
+  ~500 never-available sensors).
+- **One reusable session.** No login per poll: the CPE has a small global session pool, and leaked
+  logins lock out every account until a power cycle. On a 401 it logs in again once.
+- **Timeouts.** Every request has a 5 s connect / 10 s read timeout, and a failed poll backs off to
+  60 s. Without a timeout a stalled modem left hung sockets behind, and the CPE then refused new
+  connections from that address (its web UI went down too).
+- **Carrier aggregation:**
+  - `Zyxel Carriers`: state like `B1+B3+B7+B32+n78` (a band aggregated twice shows as `n78×2`), the
+    carrier list and LTE/NR/total bandwidth in attributes. Built from a single response, so it never
+    lags.
+  - Per-band sensors `Zyxel <band> RSRP/RSRQ/SINR/Bandwidth` (`B3`, `n78`, `n78 #2`, …). Signal is
+    `unavailable` while the band is not aggregated; bandwidth is then `0`.
+  - Fixed slots **SCC1–SCC4**, NSA (5G anchor) fields, neighbour cells (count, details in attributes).
+  - Modem placeholder values (RSRP `0`/`-44`/`-140`, SINR `-327`/`-3276`, …) are reported as empty,
+    not as measurements.
+- **SMS:** `ha_zyxel.send_sms` service (`number`, `message`), UCS2, up to 7 segments (469 chars).
+- Signal sensors have `state_class: measurement`, so HA keeps long-term statistics.
 
-Confirmed working on:
-
-- AX7501-B0
-- FWA505
-- FWA510
-- FWA710 5G V2
-- LTE3202-M437
-- LTE7490-M904
-- LTE5398-M904
-- NR5103E
-- NR5103v2
-- NR5307
-- NR7101
-- NR7102
-- NR7302
-- VMG3625-T50B
-- VMG4005-B50A
-- VMG8825-T50
-
-Potentially compatible with a lot more devices.
-If you do test and find out your device is working, please submit an issue or a pull request and I'll add it to the list.
+The only write actions are the reboot button and `send_sms`. A band scan (`qscan`) is never
+triggered: it drops the WAN for 30–60 s.
 
 ## Installation
 
-Prerequisites:
+The modem must be reachable from Home Assistant.
 
-1. The device must be reachable from your home assistant instance (they need to be on the same local network)
-2. HTTP access must be enabled in the device's settings (it is the case by default)
+- **HACS / Marketplace:** add `https://github.com/s1mptom/ha-zyxel-nr7302` as a custom integration
+  repository, install, restart HA.
+- **Manually:** copy `custom_components/ha_zyxel` into HA's `custom_components/` and restart HA.
 
-### Install via HACS (recommended)
+Then **Settings → Devices & Services → Add Integration → Zyxel NR7302**: host `https://192.168.1.1`
+(with the scheme), admin username and password.
 
-1. Install HACS
-2. Click the big blue button above
-3. Click Download and confirm
-4. Restart HA
+## Poll interval
 
-### Install manually
-
-1. SSH into your HA instance
-3. `git clone https://github.com/zulufoxtrot/ha-zyxel`
-2. Navigate to `ha-zyxel/custom_components`
-4. Copy `ha_zyxel` to your HA instance's `custom_components` directory
-4. Restart your HA instance
-
-## Adding a device
-
-1. Go to HA Settings > Devices & Services.
-2. Click Add Integration.
-3. Search for Zyxel.
-4. Select the Zyxel integration.
-5. In Host, type your hostname IP, usually something like https://192.168.1.1 (⚠️ enter the full URL scheme with `https://`)
-6. Type your admin username and password
-7. Click Submit.
-
-If connection fails, try with `http://` instead of `https://`.
-
-## Adding cards to your dashboard
-
-Add [this code](resources/card_example.yml) to your dashboard to add the cards pictured above. Follow the instructions from the animation below.
-
-Note: the Mushroom card extension is required for the above code to work.
-
-![](resources/import_demo.gif)
-
-## Configuring the poll interval
-
-After adding the device you can change how often it is polled:
-
-1. Go to **Settings > Devices & Services > Zyxel > Configure**.
-2. Set the **Polling interval** (seconds).
-
-Range: **5–300 s**, default **10 s**. Note: the CPE refreshes its cellular
-statistics internally only every ~1–2 s and caches them, so polling faster than
-that just repeats values, adds load and bloats the statistics database. Changes
-apply immediately, without reinstalling the integration and without re-logging
-into the modem (the single session is preserved, so a short interval does not
-trigger session-limit 401s).
-
-**Error backoff:** when a poll fails (e.g. the modem is rebooting or
-unreachable) the integration backs off to **60 s** between retries instead of
-hammering it at the normal interval, and returns to the normal cadence on the
-first successful poll.
-
-## Available entities
-
-In theory, all scalar items listed [here](https://github.com/pkorpine/nr7101?tab=readme-ov-file#example-output) are available as entities. They are generated dynamically and depend on what the device exposes.
-
-In addition, this fork surfaces fields that the modem returns as nested objects/lists:
-
-- **Carrier aggregation (primary):** `CA Combination` plus downlink/uplink bandwidth.
-- **NSA (5G n78 anchor):** band, RFCN, physical cell ID, RSRP/RSRQ/SINR and downlink bandwidth.
-- **Secondary Component Carriers** as fixed slots **SCC1** and **SCC2** (band, RFCN, RSRP, RSRQ, SINR, downlink bandwidth, CA state). A slot that the modem isn't currently aggregating reports `unavailable` rather than disappearing, so dashboards stay stable.
-- **Neighbour Cells:** a single sensor whose state is the number of detected neighbours; per-cell details (type, mode, PCI, RFCN, RSRP, RSRQ, RSSI, SINR) are in its attributes.
-
-Signal-quality sensors (RSRP/RSRQ/SINR/RSSI/bandwidth) carry `state_class: measurement` with proper device classes and units, so Home Assistant keeps long-term statistics and charts them natively.
-
-> This integration is **read-only**: it polls cellular status and never triggers a band scan (`qscan`) or writes to the modem.
-
-## Support
-
-Please submit an [issue](https://github.com/zulufoxtrot/ha-zyxel/issues).
+**Settings → Devices & Services → Zyxel NR7302 → Configure.** Range 1–300 s, default 10 s. The
+modem's `cellwan_status` payload changes roughly every 10–12 s, so polling faster mostly repeats
+values. A change applies immediately, without logging in again.
 
 ## Credits
 
-This integration uses the [n7101 library](https://github.com/pkorpine/nr7101) by pkorpine.
+Upstream integration by [zulufoxtrot](https://github.com/zulufoxtrot/ha-zyxel); modem access via the
+[nr7101 library](https://github.com/pkorpine/nr7101) by pkorpine.
