@@ -22,6 +22,11 @@ MAX_SCAN_INTERVAL = 300
 # the first successful poll.
 ERROR_BACKOFF_INTERVAL = 60
 
+# Per-request (connect, read) timeout. nr7101 passes no timeout to requests, so a
+# stalled modem hung the executor thread forever and leaked its socket: dozens of
+# idle connections from one IP make the CPE drop new SYNs (web UI dead too).
+REQUEST_TIMEOUT = (5, 10)
+
 # Number of fixed Secondary Component Carrier slots to expose (SCC1..SCC4).
 # SCC_Info lists every secondary carrier (LTE and NR) — 3 LTE SCCs are real
 # (e.g. BC1+BC3+BC7+BC32 + n78), so 2 slots silently dropped one. Missing

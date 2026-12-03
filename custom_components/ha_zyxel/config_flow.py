@@ -15,6 +15,7 @@ from .const import (
     DOMAIN,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
+    REQUEST_TIMEOUT,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -43,7 +44,8 @@ async def validate_input(hass: core.HomeAssistant, data):
             nr7101.NR7101,
             data[CONF_HOST],
             data[CONF_USERNAME],
-            data[CONF_PASSWORD]
+            data[CONF_PASSWORD],
+            {"timeout": REQUEST_TIMEOUT},
         )
 
         login_success = await hass.async_add_executor_job(router.get_status)

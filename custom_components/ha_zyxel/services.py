@@ -62,7 +62,7 @@ def _dal_write(router, method: str, oid: str, params: dict | None = None):
         if method == "POST":
             headers["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8"
         resp = requests.request(
-            method, url, data=body, headers=headers, timeout=30, **rp
+            method, url, data=body, headers=headers, **{**rp, "timeout": 30}
         )
         resp.raise_for_status()
         return resp.json()

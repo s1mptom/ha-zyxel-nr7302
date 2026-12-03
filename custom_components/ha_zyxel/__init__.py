@@ -17,6 +17,7 @@ from custom_components.ha_zyxel.const import (
     CONF_USERNAME,
     DEFAULT_SCAN_INTERVAL,
     ERROR_BACKOFF_INTERVAL,
+    REQUEST_TIMEOUT,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
     DOMAIN,
@@ -63,7 +64,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     try:
         router = await hass.async_add_executor_job(
-            nr7101.NR7101, host, username, password
+            nr7101.NR7101, host, username, password, {"timeout": REQUEST_TIMEOUT}
         )
     except Exception as ex:
         _LOGGER.error("Could not connect to Zyxel router: %s", ex)
