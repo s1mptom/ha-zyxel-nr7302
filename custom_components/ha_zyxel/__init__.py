@@ -33,6 +33,55 @@ from nr7101 import nr7101
 
 PLATFORMS = ["sensor", "button"]
 
+# Extra scalars lifted from the "status" OID (CPU/RAM/temps/uptime/uplink MCS).
+# Always present in the poll result (None when unavailable) so the sensors are
+# created at setup and report `unavailable` instead of vanishing.
+_EXTRA_KEYS = (
+    "X_ZYXEL_TEMPERATURE_CPU0",
+    "X_ZYXEL_TEMPERATURE_SDX",
+    "X_ZYXEL_TEMPERATURE_AMBIENT",
+    "X_ZYXEL_NR5G_PUSCH_MCS",
+    "CPUUsage",
+    "MemUsage",
+    "UpTime",
+)
+
+
+def _status_extras(router) -> dict:
+    """Best-effort CPU/RAM/temperature/uptime from the 'status' OID.
+
+    cellwan_status is the critical poll; this second OID is fetched with a
+    short timeout and any error is swallowed, so a slow or missing 'status'
+    never fails the update (it would otherwise also drop the signal sensors).
+    """
+    extras = {k: None for k in _EXTRA_KEYS}
+    saved = router.params.get("timeout")
+    router.params["timeout"] = (4, 6)
+    try:
+        status = router.get_json_object("status")
+    except Exception:  # noqa: BLE001 - extras are optional, never fatal
+        status = None
+    finally:
+        router.params["timeout"] = saved
+    if not isinstance(status, dict):
+        return extras
+    ci = status.get("CellIntfInfo") or {}
+    ps = status.get("ProcessStatus") or {}
+    ms = status.get("MemoryStatus") or {}
+    di = status.get("DeviceInfo") or {}
+    for key in ("X_ZYXEL_TEMPERATURE_CPU0", "X_ZYXEL_TEMPERATURE_SDX",
+                "X_ZYXEL_TEMPERATURE_AMBIENT", "X_ZYXEL_NR5G_PUSCH_MCS"):
+        extras[key] = ci.get(key)
+    extras["CPUUsage"] = ps.get("CPUUsage")
+    extras["UpTime"] = di.get("UpTime")
+    try:
+        total, free = int(ms.get("Total")), int(ms.get("Free"))
+        if total > 0:
+            extras["MemUsage"] = round(100 * (total - free) / total)
+    except (TypeError, ValueError):
+        pass
+    return extras
+
 
 def _get_scan_interval(entry: ConfigEntry) -> int:
     """Resolve the poll interval from options, clamped to the safe range."""
@@ -77,7 +126,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def async_update_data():
         """Fetch data from the router."""
         try:
-            async with async_timeout.timeout(15):
+            async with async_timeout.timeout(20):
                 def get_all_data():
                     # router.get_status() polls 8 separate endpoints
                     # (cellwan_status, Traffic_Status, cardpage_status, lan,
@@ -102,7 +151,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     if not cellular:
                         raise UpdateFailed("No data received from router")
 
-                    return {"cellular": cellular}
+                    return {"cellular": cellular, **_status_extras(router)}
 
                 data = await hass.async_add_executor_job(get_all_data)
             # Success: make sure we're back on the normal (fast) cadence.

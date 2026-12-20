@@ -141,6 +141,34 @@ KNOWN_SENSORS = {
         "device_class": SensorDeviceClass.TEMPERATURE,
         "state_class": SensorStateClass.MEASUREMENT
     },
+    "CPUUsage": {
+        "name": "Modem CPU Usage",
+        "unit": "%",
+        "icon": "mdi:cpu-64-bit",
+        "device_class": None,
+        "state_class": SensorStateClass.MEASUREMENT,
+    },
+    "MemUsage": {
+        "name": "Modem Memory Usage",
+        "unit": "%",
+        "icon": "mdi:memory",
+        "device_class": None,
+        "state_class": SensorStateClass.MEASUREMENT,
+    },
+    "UpTime": {
+        "name": "Modem Uptime",
+        "unit": "s",
+        "icon": "mdi:timer-outline",
+        "device_class": SensorDeviceClass.DURATION,
+        "state_class": None,
+    },
+    "X_ZYXEL_NR5G_PUSCH_MCS": {
+        "name": "NR Uplink MCS",
+        "unit": "",
+        "icon": "mdi:upload-network",
+        "device_class": None,
+        "state_class": SensorStateClass.MEASUREMENT,
+    },
     "BytesSent": {
         "name": "Bytes Sent",
         "unit": "B",
